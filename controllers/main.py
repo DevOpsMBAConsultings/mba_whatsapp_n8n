@@ -186,26 +186,8 @@ class WhatsAppN8nController(http.Controller):
 
         pdf_sent = False
         channel_id = payload.get("channel_id")
-        if channel_id:
-            channel = request.env["discuss.channel"].sudo().browse(int(channel_id))
-            if channel.exists() and channel.whatsapp_number:
-                try:
-                    pdf_bytes, _ = request.env["ir.actions.report"].sudo()._render_qweb_pdf(
-                        "sale.action_report_saleorder", [order.id]
-                    )
-                    if pdf_bytes:
-                        media_id = account.upload_media(pdf_bytes, f"{order.name}.pdf", "application/pdf")
-                        if media_id:
-                            account.send_media_to_phone(
-                                channel.whatsapp_number,
-                                media_id,
-                                media_type="document",
-                                filename=f"{order.name}.pdf",
-                                caption=f"Cotización {order.name}",
-                            )
-                            pdf_sent = True
-                except Exception as ex_pdf:
-                    _logger.warning("No se pudo enviar PDF de cotización %s por WhatsApp: %s", order.name, ex_pdf)
+        if channel_id and payload.get("send_pdf"):
+            pdf_sent = self._send_order_pdf(account, int(channel_id), order)
 
         return request.make_response(
             json.dumps({
@@ -215,5 +197,66 @@ class WhatsAppN8nController(http.Controller):
                 "amount_total": order.amount_total,
                 "pdf_sent": pdf_sent,
             }),
+            headers=[("Content-Type", "application/json")],
+        )
+
+    def _send_order_pdf(self, account, channel_id, order):
+        channel = request.env["discuss.channel"].sudo().browse(int(channel_id))
+        if not channel.exists() or not channel.whatsapp_number:
+            return False
+        try:
+            pdf_bytes, _ = request.env["ir.actions.report"].sudo()._render_qweb_pdf(
+                "sale.action_report_saleorder", [order.id]
+            )
+            if pdf_bytes:
+                media_id = account.upload_media(pdf_bytes, f"{order.name}.pdf", "application/pdf")
+                if media_id:
+                    account.send_media_to_phone(
+                        channel.whatsapp_number,
+                        media_id,
+                        media_type="document",
+                        filename=f"{order.name}.pdf",
+                        caption=f"Cotización {order.name}",
+                    )
+                    return True
+        except Exception as ex_pdf:
+            _logger.warning("No se pudo enviar PDF de cotización %s por WhatsApp: %s", order.name, ex_pdf)
+        return False
+
+    @http.route(
+        "/whatsapp/n8n/send_quote_pdf",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def whatsapp_n8n_send_quote_pdf(self, **kwargs):
+        """Envía por WhatsApp el PDF de una cotización existente."""
+        raw_body = request.httprequest.get_data() or b""
+        try:
+            payload = json.loads(raw_body.decode("utf-8") or "{}")
+        except Exception:
+            return request.make_response("Bad Request", status=400)
+
+        account_id = payload.get("account_id")
+        channel_id = payload.get("channel_id")
+        order_id = payload.get("order_id")
+        token_hdr = request.httprequest.headers.get("X-N8N-Token") or ""
+
+        if not account_id or not channel_id or not order_id:
+            return request.make_response("Missing parameters", status=400)
+
+        account = request.env["whatsapp.account"].sudo().browse(int(account_id))
+        if not account.exists() or not account.n8n_api_token or not consteq(account.n8n_api_token, token_hdr):
+            return request.make_response("Forbidden", status=403)
+
+        order = request.env["sale.order"].sudo().browse(int(order_id))
+        if not order.exists():
+            return request.make_response("Order not found", status=404)
+
+        sent = self._send_order_pdf(account, int(channel_id), order)
+        return request.make_response(
+            json.dumps({"status": "sent" if sent else "failed", "pdf_sent": sent}),
             headers=[("Content-Type", "application/json")],
         )
