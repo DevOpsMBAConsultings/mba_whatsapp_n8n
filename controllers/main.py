@@ -319,7 +319,15 @@ class WhatsAppN8nController(http.Controller):
             vals["invoice_file"] = att.datas
             vals["invoice_file_name"] = att.name or "recibo.pdf"
 
-        sizing = request.env["solar.sizing"].sudo().create(vals)
+        try:
+            sizing = request.env["solar.sizing"].sudo().create(vals)
+        except Exception as ex:
+            _logger.error("Error creando solar.sizing desde n8n: %s", ex)
+            return request.make_response(
+                json.dumps({"error": str(ex)}),
+                status=400,
+                headers=[("Content-Type", "application/json")],
+            )
         if vals.get("invoice_file") and hasattr(sizing, "action_analyze_invoice"):
             try:
                 sizing.action_analyze_invoice()
