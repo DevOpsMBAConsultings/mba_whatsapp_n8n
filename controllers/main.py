@@ -340,12 +340,20 @@ class WhatsAppN8nController(http.Controller):
             except Exception as ex:
                 _logger.warning("Error analizando recibo en solar.sizing %s: %s", sizing.id, ex)
 
+        order = False
+        if hasattr(sizing, "action_generate_quotation"):
+            try:
+                sizing.action_generate_quotation()
+                order = getattr(sizing, "sale_order_id", False) or getattr(sizing, "quotation_id", False)
+            except Exception as ex_q:
+                _logger.warning("Error generando cotización en solar.sizing %s: %s", sizing.id, ex_q)
+
         yearly_kwh = getattr(sizing, "total_yearly_consumption", 0) or 0
         avg_monthly = round(yearly_kwh / 12.0, 1) if yearly_kwh else 0
         kwp = getattr(sizing, "plant_size_installed_kwp", 0) or getattr(sizing, "plant_size_kwp", 0) or 0
         panels = getattr(sizing, "panel_count", 0) or getattr(sizing, "panel_count_suggested", 0) or 0
         gen_monthly = getattr(sizing, "generation_monthly_kwh", 0) or 0
-        _logger.info("n8n sizing %s: yearly_kwh=%s, kwp=%s, panels=%s", sizing.name, yearly_kwh, kwp, panels)
+        _logger.info("n8n sizing %s: yearly_kwh=%s, kwp=%s, panels=%s, order=%s", sizing.name, yearly_kwh, kwp, panels, order.name if order else None)
 
         return request.make_response(
             json.dumps({
@@ -357,6 +365,9 @@ class WhatsAppN8nController(http.Controller):
                 "system_power_kwp": round(kwp, 2),
                 "panel_count": panels,
                 "generation_monthly_kwh": round(gen_monthly, 1),
+                "order_id": order.id if order else False,
+                "order_name": order.name if order else False,
+                "amount_total": order.amount_total if order else 0,
             }),
             headers=[("Content-Type", "application/json")],
         )
