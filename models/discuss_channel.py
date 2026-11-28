@@ -1,0 +1,49 @@
+import logging
+import re
+import requests
+from odoo import fields, models
+
+_logger = logging.getLogger(__name__)
+
+
+class DiscussChannel(models.Model):
+    _inherit = "discuss.channel"
+
+    whatsapp_bot_paused = fields.Boolean(
+        string="Bot n8n Pausado",
+        default=False,
+        help="Se activa automáticamente cuando un vendedor responde manualmente en Discuss.",
+    )
+
+    def message_post(self, **kwargs):
+        msg = super().message_post(**kwargs)
+        for channel in self:
+            if not channel.whatsapp_number or not channel.whatsapp_account_id:
+                continue
+
+            # Mensaje entrante desde Meta (mba_whatsapp_meta usa whatsapp_no_dispatch=True)
+            if self.env.context.get("whatsapp_no_dispatch"):
+                account = channel.whatsapp_account_id.sudo()
+                if account.n8n_webhook_url and not channel.whatsapp_bot_paused:
+                    raw_body = kwargs.get("body") or ""
+                    clean_text = re.sub(r"<[^>]+>", " ", str(raw_body)).strip()
+                    try:
+                        requests.post(
+                            account.n8n_webhook_url,
+                            json={
+                                "account_id": account.id,
+                                "channel_id": channel.id,
+                                "partner_id": channel.whatsapp_partner_id.id if channel.whatsapp_partner_id else False,
+                                "partner_name": channel.whatsapp_partner_id.name if channel.whatsapp_partner_id else "",
+                                "phone": channel.whatsapp_number,
+                                "message": clean_text,
+                            },
+                            timeout=5,
+                        )
+                    except Exception as ex:
+                        _logger.warning("Error reenviando mensaje a n8n (canal %s): %s", channel.id, ex)
+            # Respuesta manual de un vendedor humano (no viene de n8n) -> pausar bot
+            elif not self.env.context.get("whatsapp_n8n_reply") and not channel.whatsapp_bot_paused:
+                channel.sudo().write({"whatsapp_bot_paused": True})
+
+        return msg

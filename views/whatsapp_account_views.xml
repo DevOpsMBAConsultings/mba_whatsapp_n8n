@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_whatsapp_account_form_n8n" model="ir.ui.view">
+        <field name="name">whatsapp.account.form.n8n</field>
+        <field name="model">whatsapp.account</field>
+        <field name="inherit_id" ref="mba_whatsapp_meta.view_whatsapp_account_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='receiving_messages'] | //field[@name='webhook_verify_token']/.." position="after">
+                <group string="n8n Bot Integration" name="n8n_integration">
+                    <field name="n8n_webhook_url" placeholder="https://n8n.mbaconsultings.com/webhook/..."/>
+                    <field name="n8n_api_token" password="True"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>
