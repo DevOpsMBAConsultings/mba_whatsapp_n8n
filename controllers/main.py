@@ -373,6 +373,7 @@ class WhatsAppN8nController(http.Controller):
         account_id = payload.get("account_id")
         partner_id = payload.get("partner_id")
         name = (payload.get("name") or "").strip()
+        email = (payload.get("email") or "").strip()
         company_name = (payload.get("company_name") or "").strip()
         is_company = bool(payload.get("is_company"))
         token_hdr = request.httprequest.headers.get("X-N8N-Token") or ""
@@ -390,6 +391,8 @@ class WhatsAppN8nController(http.Controller):
             return request.make_response("Partner not found", status=404)
 
         vals = {"name": name, "company_type": "person"}
+        if email:
+            vals["email"] = email
         if is_company and company_name:
             company_rec = Partner.search(
                 [("name", "=ilike", company_name), ("is_company", "=", True)], limit=1
