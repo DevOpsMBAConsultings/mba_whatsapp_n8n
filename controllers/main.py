@@ -183,12 +183,37 @@ class WhatsAppN8nController(http.Controller):
             "company_id": account.company_id.id,
             "order_line": order_lines,
         })
+
+        pdf_sent = False
+        channel_id = payload.get("channel_id")
+        if channel_id:
+            channel = request.env["discuss.channel"].sudo().browse(int(channel_id))
+            if channel.exists() and channel.whatsapp_number:
+                try:
+                    pdf_bytes, _ = request.env["ir.actions.report"].sudo()._render_qweb_pdf(
+                        "sale.action_report_saleorder", [order.id]
+                    )
+                    if pdf_bytes:
+                        media_id = account.upload_media(pdf_bytes, f"{order.name}.pdf", "application/pdf")
+                        if media_id:
+                            account.send_media_to_phone(
+                                channel.whatsapp_number,
+                                media_id,
+                                media_type="document",
+                                filename=f"{order.name}.pdf",
+                                caption=f"Cotización {order.name}",
+                            )
+                            pdf_sent = True
+                except Exception as ex_pdf:
+                    _logger.warning("No se pudo enviar PDF de cotización %s por WhatsApp: %s", order.name, ex_pdf)
+
         return request.make_response(
             json.dumps({
                 "status": "created",
                 "order_id": order.id,
                 "order_name": order.name,
                 "amount_total": order.amount_total,
+                "pdf_sent": pdf_sent,
             }),
             headers=[("Content-Type", "application/json")],
         )
