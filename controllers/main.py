@@ -346,3 +346,62 @@ class WhatsAppN8nController(http.Controller):
             }),
             headers=[("Content-Type", "application/json")],
         )
+
+    @http.route(
+        "/whatsapp/n8n/partner",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def whatsapp_n8n_partner(self, **kwargs):
+        """Actualiza un contacto de WhatsApp (personal o empresa + contacto) en Odoo."""
+        raw_body = request.httprequest.get_data() or b""
+        try:
+            payload = json.loads(raw_body.decode("utf-8") or "{}")
+        except Exception:
+            return request.make_response("Bad Request", status=400)
+
+        account_id = payload.get("account_id")
+        partner_id = payload.get("partner_id")
+        name = (payload.get("name") or "").strip()
+        company_name = (payload.get("company_name") or "").strip()
+        is_company = bool(payload.get("is_company"))
+        token_hdr = request.httprequest.headers.get("X-N8N-Token") or ""
+
+        if not account_id or not partner_id or not name:
+            return request.make_response("Missing parameters", status=400)
+
+        account = request.env["whatsapp.account"].sudo().browse(int(account_id))
+        if not account.exists() or not account.n8n_api_token or not consteq(account.n8n_api_token, token_hdr):
+            return request.make_response("Forbidden", status=403)
+
+        Partner = request.env["res.partner"].sudo()
+        partner = Partner.browse(int(partner_id))
+        if not partner.exists():
+            return request.make_response("Partner not found", status=404)
+
+        vals = {"name": name, "company_type": "person"}
+        if is_company and company_name:
+            company_rec = Partner.search(
+                [("name", "=ilike", company_name), ("is_company", "=", True)], limit=1
+            )
+            if not company_rec:
+                company_rec = Partner.create({
+                    "name": company_name,
+                    "company_type": "company",
+                    "company_id": account.company_id.id,
+                })
+            vals["parent_id"] = company_rec.id
+
+        partner.write(vals)
+        return request.make_response(
+            json.dumps({
+                "status": "updated",
+                "partner_id": partner.id,
+                "partner_name": partner.name,
+                "company_id": partner.parent_id.id if partner.parent_id else False,
+            }),
+            headers=[("Content-Type", "application/json")],
+        )
