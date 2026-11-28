@@ -16,6 +16,18 @@ class DiscussChannel(models.Model):
     )
 
     def message_post(self, **kwargs):
+        raw_cmd = re.sub(r"<[^>]+>", " ", str(kwargs.get("body") or "")).strip().lower()
+        if raw_cmd in ("/bot on", "/bot off") and not self.env.context.get("whatsapp_no_dispatch"):
+            paused = raw_cmd == "/bot off"
+            for channel in self:
+                if channel.whatsapp_number:
+                    channel.sudo().write({"whatsapp_bot_paused": paused})
+            return super(DiscussChannel, self.with_context(whatsapp_no_dispatch=True)).message_post(
+                body=f"Bot n8n {'pausado' if paused else 'reactivado'} por {self.env.user.name}.",
+                message_type="notification",
+                subtype_xmlid="mail.mt_note",
+            )
+
         msg = super().message_post(**kwargs)
         for channel in self:
             if not channel.whatsapp_number or not channel.whatsapp_account_id:
