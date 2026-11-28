@@ -242,16 +242,20 @@ class WhatsAppN8nController(http.Controller):
         account_id = payload.get("account_id")
         channel_id = payload.get("channel_id")
         order_id = payload.get("order_id")
+        partner_id = payload.get("partner_id")
         token_hdr = request.httprequest.headers.get("X-N8N-Token") or ""
 
-        if not account_id or not channel_id or not order_id:
+        if not account_id or not channel_id or (not order_id and not partner_id):
             return request.make_response("Missing parameters", status=400)
 
         account = request.env["whatsapp.account"].sudo().browse(int(account_id))
         if not account.exists() or not account.n8n_api_token or not consteq(account.n8n_api_token, token_hdr):
             return request.make_response("Forbidden", status=403)
 
-        order = request.env["sale.order"].sudo().browse(int(order_id))
+        SaleOrder = request.env["sale.order"].sudo()
+        order = SaleOrder.browse(int(order_id)) if order_id else SaleOrder.search(
+            [("partner_id", "=", int(partner_id))], order="id desc", limit=1
+        )
         if not order.exists():
             return request.make_response("Order not found", status=404)
 
