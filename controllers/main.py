@@ -136,3 +136,59 @@ class WhatsAppN8nController(http.Controller):
             json.dumps({"products": result}),
             headers=[("Content-Type", "application/json")],
         )
+
+    @http.route(
+        "/whatsapp/n8n/quote",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def whatsapp_n8n_quote(self, **kwargs):
+        """Crea un borrador de cotización (sale.order) en Odoo desde n8n."""
+        raw_body = request.httprequest.get_data() or b""
+        try:
+            payload = json.loads(raw_body.decode("utf-8") or "{}")
+        except Exception:
+            return request.make_response("Bad Request", status=400)
+
+        account_id = payload.get("account_id")
+        partner_id = payload.get("partner_id")
+        lines = payload.get("lines") or []
+        token_hdr = request.httprequest.headers.get("X-N8N-Token") or ""
+
+        if not account_id or not partner_id or not lines:
+            return request.make_response("Missing parameters", status=400)
+
+        account = request.env["whatsapp.account"].sudo().browse(int(account_id))
+        if not account.exists() or not account.n8n_api_token or not consteq(account.n8n_api_token, token_hdr):
+            return request.make_response("Forbidden", status=403)
+
+        order_lines = []
+        Template = request.env["product.template"].sudo()
+        for item in lines:
+            tmpl = Template.browse(int(item.get("product_id", 0)))
+            if tmpl.exists() and tmpl.product_variant_id:
+                order_lines.append((0, 0, {
+                    "product_id": tmpl.product_variant_id.id,
+                    "product_uom_qty": float(item.get("qty") or 1),
+                }))
+
+        if not order_lines:
+            return request.make_response("No valid products", status=400)
+
+        order = request.env["sale.order"].sudo().create({
+            "partner_id": int(partner_id),
+            "company_id": account.company_id.id,
+            "order_line": order_lines,
+        })
+        return request.make_response(
+            json.dumps({
+                "status": "created",
+                "order_id": order.id,
+                "order_name": order.name,
+                "amount_total": order.amount_total,
+            }),
+            headers=[("Content-Type", "application/json")],
+        )
