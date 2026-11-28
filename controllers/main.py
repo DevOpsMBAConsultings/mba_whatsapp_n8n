@@ -264,3 +264,77 @@ class WhatsAppN8nController(http.Controller):
             json.dumps({"status": "sent" if sent else "failed", "pdf_sent": sent}),
             headers=[("Content-Type", "application/json")],
         )
+
+    @http.route(
+        "/whatsapp/n8n/sizing",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def whatsapp_n8n_sizing(self, **kwargs):
+        """Crea un dimensionamiento solar rápido desde el recibo adjunto del canal o kWh."""
+        raw_body = request.httprequest.get_data() or b""
+        try:
+            payload = json.loads(raw_body.decode("utf-8") or "{}")
+        except Exception:
+            return request.make_response("Bad Request", status=400)
+
+        account_id = payload.get("account_id")
+        partner_id = payload.get("partner_id")
+        channel_id = payload.get("channel_id")
+        token_hdr = request.httprequest.headers.get("X-N8N-Token") or ""
+
+        if not account_id or not partner_id:
+            return request.make_response("Missing parameters", status=400)
+
+        account = request.env["whatsapp.account"].sudo().browse(int(account_id))
+        if not account.exists() or not account.n8n_api_token or not consteq(account.n8n_api_token, token_hdr):
+            return request.make_response("Forbidden", status=403)
+
+        if "solar.sizing" not in request.env:
+            return request.make_response(
+                json.dumps({"error": "Módulo solar.sizing no instalado"}),
+                status=400,
+                headers=[("Content-Type", "application/json")],
+            )
+
+        vals = {
+            "partner_id": int(partner_id),
+            "company_id": account.company_id.id,
+        }
+
+        att = False
+        if payload.get("attachment_id"):
+            att = request.env["ir.attachment"].sudo().browse(int(payload["attachment_id"]))
+        elif channel_id:
+            att = request.env["ir.attachment"].sudo().search(
+                [("res_model", "=", "discuss.channel"), ("res_id", "=", int(channel_id))],
+                order="id desc",
+                limit=1,
+            )
+
+        if att and att.exists() and att.datas:
+            vals["invoice_file"] = att.datas
+            vals["invoice_file_name"] = att.name or "recibo.pdf"
+
+        sizing = request.env["solar.sizing"].sudo().create(vals)
+        if vals.get("invoice_file") and hasattr(sizing, "action_analyze_invoice"):
+            try:
+                sizing.action_analyze_invoice()
+            except Exception as ex:
+                _logger.warning("Error analizando recibo en solar.sizing %s: %s", sizing.id, ex)
+
+        return request.make_response(
+            json.dumps({
+                "status": "created",
+                "sizing_id": sizing.id,
+                "sizing_name": sizing.name,
+                "avg_monthly_kwh": getattr(sizing, "avg_monthly_kwh", 0) or getattr(sizing, "monthly_kwh", 0),
+                "system_power_kwp": getattr(sizing, "system_power_kwp", 0) or getattr(sizing, "required_power_kwp", 0),
+                "panel_count": getattr(sizing, "panel_count", 0),
+                "total_cost": getattr(sizing, "total_cost", 0) or getattr(sizing, "amount_total", 0),
+            }),
+            headers=[("Content-Type", "application/json")],
+        )
