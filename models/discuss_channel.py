@@ -31,8 +31,9 @@ class DiscussChannel(models.Model):
                         {"id": att.id, "name": att.name, "mimetype": att.mimetype}
                         for att in msg.attachment_ids
                     ]
-                    if not clean_text and atts:
-                        clean_text = f"[El cliente envió un archivo adjunto: {', '.join(a['name'] or 'archivo' for a in atts)}]"
+                    if atts:
+                        att_note = f"[Archivo adjunto recibido: {', '.join(a['name'] or 'archivo' for a in atts)}]"
+                        clean_text = f"{clean_text}\n{att_note}" if clean_text else att_note
                     try:
                         requests.post(
                             account.n8n_webhook_url,
