@@ -309,6 +309,7 @@ class WhatsAppN8nController(http.Controller):
 
         vals = {
             "partner_id": int(partner_id),
+            "calc_mode": "quick",
         }
 
         att = False
