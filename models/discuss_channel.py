@@ -27,6 +27,12 @@ class DiscussChannel(models.Model):
                 if account.n8n_webhook_url and not channel.whatsapp_bot_paused:
                     raw_body = kwargs.get("body") or ""
                     clean_text = re.sub(r"<[^>]+>", " ", str(raw_body)).strip()
+                    atts = [
+                        {"id": att.id, "name": att.name, "mimetype": att.mimetype}
+                        for att in msg.attachment_ids
+                    ]
+                    if not clean_text and atts:
+                        clean_text = f"[El cliente envió un archivo adjunto: {', '.join(a['name'] or 'archivo' for a in atts)}]"
                     try:
                         requests.post(
                             account.n8n_webhook_url,
@@ -37,6 +43,9 @@ class DiscussChannel(models.Model):
                                 "partner_name": channel.whatsapp_partner_id.name if channel.whatsapp_partner_id else "",
                                 "phone": channel.whatsapp_number,
                                 "message": clean_text,
+                                "has_attachment": bool(atts),
+                                "attachment_count": len(atts),
+                                "attachments": atts,
                             },
                             timeout=5,
                         )
