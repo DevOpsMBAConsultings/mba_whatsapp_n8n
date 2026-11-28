@@ -97,3 +97,42 @@ class WhatsAppN8nController(http.Controller):
             json.dumps({"status": "created", "lead_id": lead.id}),
             headers=[("Content-Type", "application/json")],
         )
+
+    @http.route(
+        "/whatsapp/n8n/products",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def whatsapp_n8n_products(self, account_id=None, q="", limit=10, **kwargs):
+        """Consulta productos vendibles en Odoo (nombre, precio, stock) para el AI Agent de n8n."""
+        token_hdr = request.httprequest.headers.get("X-N8N-Token") or ""
+        if not account_id:
+            return request.make_response("Missing account_id", status=400)
+
+        account = request.env["whatsapp.account"].sudo().browse(int(account_id))
+        if not account.exists() or not account.n8n_api_token or not consteq(account.n8n_api_token, token_hdr):
+            return request.make_response("Forbidden", status=403)
+
+        domain = [("sale_ok", "=", True), ("active", "=", True)]
+        query = (q or "").strip()
+        if query:
+            domain.append(("name", "ilike", query))
+
+        products = request.env["product.template"].sudo().search(domain, limit=min(int(limit or 10), 20))
+        result = [
+            {
+                "id": p.id,
+                "name": p.name,
+                "price": p.list_price,
+                "qty_available": p.qty_available,
+                "uom": p.uom_id.name if p.uom_id else "",
+            }
+            for p in products
+        ]
+        return request.make_response(
+            json.dumps({"products": result}),
+            headers=[("Content-Type", "application/json")],
+        )
