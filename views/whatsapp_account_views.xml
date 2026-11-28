@@ -8,7 +8,7 @@
             <xpath expr="//group[@name='receiving_messages'] | //field[@name='webhook_verify_token']/.." position="after">
                 <group string="n8n Bot Integration" name="n8n_integration">
                     <field name="n8n_webhook_url" placeholder="https://n8n.mbaconsultings.com/webhook/..."/>
-                    <field name="n8n_api_token" widget="CopyClipboardChar"/>
+                    <field name="n8n_api_token" readonly="1" widget="CopyClipboardChar"/>
                 </group>
             </xpath>
         </field>
