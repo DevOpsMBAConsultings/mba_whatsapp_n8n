@@ -47,8 +47,9 @@ class DiscussChannel(models.Model):
                         att_note = f"[Archivo adjunto recibido: {', '.join(a['name'] or 'archivo' for a in atts)}]"
                         clean_text = f"{clean_text}\n{att_note}" if clean_text else att_note
                     try:
-                        requests.post(
+                        res = requests.post(
                             account.n8n_webhook_url,
+                            headers={"X-N8N-Token": account.n8n_api_token or ""},
                             json={
                                 "account_id": account.id,
                                 "channel_id": channel.id,
@@ -62,6 +63,8 @@ class DiscussChannel(models.Model):
                             },
                             timeout=5,
                         )
+                        if res.status_code >= 400:
+                            _logger.warning("n8n respondió %s para canal %s: %s", res.status_code, channel.id, res.text[:200])
                     except Exception as ex:
                         _logger.warning("Error reenviando mensaje a n8n (canal %s): %s", channel.id, ex)
             # Respuesta manual de un vendedor humano (no viene de n8n) -> pausar bot

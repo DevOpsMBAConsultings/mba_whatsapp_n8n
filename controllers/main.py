@@ -38,7 +38,7 @@ class WhatsAppN8nController(http.Controller):
             return request.make_response("Forbidden", status=403)
 
         channel = request.env["discuss.channel"].sudo().browse(int(channel_id))
-        if not channel.exists():
+        if not channel.exists() or (channel.company_id and channel.company_id != account.company_id):
             return request.make_response("Channel not found", status=404)
 
         agent_user = (account.notify_user_ids[:1] or request.env.ref("base.user_admin").sudo()).sudo()
@@ -261,9 +261,11 @@ class WhatsAppN8nController(http.Controller):
 
         SaleOrder = request.env["sale.order"].sudo()
         order = SaleOrder.browse(int(order_id)) if order_id else SaleOrder.search(
-            [("partner_id", "=", int(partner_id))], order="id desc", limit=1
+            [("partner_id", "=", int(partner_id)), ("company_id", "=", account.company_id.id)],
+            order="id desc",
+            limit=1,
         )
-        if not order.exists():
+        if not order.exists() or order.company_id != account.company_id:
             return request.make_response("Order not found", status=404)
 
         sent = self._send_order_pdf(account, int(channel_id), order)
@@ -406,7 +408,7 @@ class WhatsAppN8nController(http.Controller):
 
         Partner = request.env["res.partner"].sudo()
         partner = Partner.browse(int(partner_id))
-        if not partner.exists():
+        if not partner.exists() or (partner.company_id and partner.company_id != account.company_id):
             return request.make_response("Partner not found", status=404)
 
         vals = {"name": name, "company_type": "person"}
