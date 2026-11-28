@@ -93,6 +93,13 @@ class WhatsAppN8nController(http.Controller):
                 pass
 
         lead = request.env["crm.lead"].sudo().create(vals)
+        if payload.get("channel_id"):
+            atts = request.env["ir.attachment"].sudo().search([
+                ("res_model", "=", "discuss.channel"),
+                ("res_id", "=", int(payload["channel_id"])),
+            ])
+            for att in atts:
+                att.copy({"res_model": "crm.lead", "res_id": lead.id})
         return request.make_response(
             json.dumps({"status": "created", "lead_id": lead.id}),
             headers=[("Content-Type", "application/json")],
