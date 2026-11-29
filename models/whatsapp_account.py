@@ -44,6 +44,8 @@ class WhatsAppAccount(models.Model):
             return self.env["discuss.channel"].browse()
         if channel.whatsapp_account_id != self:
             return self.env["discuss.channel"].browse()
+        if channel.company_id and channel.company_id != self.company_id:
+            return self.env["discuss.channel"].browse()
         return channel
 
     def _resolve_n8n_partner(self, partner_id, channel=None):
