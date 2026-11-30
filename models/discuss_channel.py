@@ -58,7 +58,7 @@ class DiscussChannel(models.Model):
                 continue
 
             # Mensaje entrante desde Meta (mba_whatsapp_meta usa whatsapp_no_dispatch=True)
-            if self.env.context.get("whatsapp_no_dispatch"):
+            if self.env.context.get("whatsapp_no_dispatch") and not self.env.context.get("whatsapp_n8n_reply"):
                 account = channel.whatsapp_account_id.sudo()
                 webhook_url = (account.n8n_webhook_url or "").strip()
                 if webhook_url.lower().startswith("https://") and not channel.whatsapp_bot_paused:
