@@ -57,8 +57,8 @@ class DiscussChannel(models.Model):
             if not (channel.whatsapp_number or channel.whatsapp_bsuid) or not channel.whatsapp_account_id:
                 continue
 
-            # Mensaje entrante desde Meta (mba_whatsapp usa whatsapp_no_dispatch=True)
-            if self.env.context.get("whatsapp_no_dispatch") and not self.env.context.get("whatsapp_n8n_reply"):
+            # Mensaje entrante desde Meta: el core lo marca con whatsapp_inbound_message
+            if self.env.context.get("whatsapp_inbound_message") and not self.env.context.get("whatsapp_n8n_reply"):
                 account = channel.whatsapp_account_id.sudo()
                 webhook_url = (account.n8n_webhook_url or "").strip()
                 if webhook_url.lower().startswith("https://") and not channel.whatsapp_bot_paused:
@@ -89,8 +89,12 @@ class DiscussChannel(models.Model):
                     self.env.cr.postcommit.add(
                         lambda u=webhook_url, t=token, p=payload, c=cid: _dispatch_n8n_webhook_async(u, t, p, c)
                     )
-            # Respuesta manual de un vendedor humano (no viene de n8n) -> pausar bot
-            elif not self.env.context.get("whatsapp_n8n_reply") and not channel.whatsapp_bot_paused:
+            # Respuesta manual de un vendedor humano (ni inbound ni post automatizado) -> pausar bot
+            elif (
+                not self.env.context.get("whatsapp_n8n_reply")
+                and not self.env.context.get("whatsapp_automated_post")
+                and not channel.whatsapp_bot_paused
+            ):
                 channel.sudo().write({"whatsapp_bot_paused": True})
 
         return msg
