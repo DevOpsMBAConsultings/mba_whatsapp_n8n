@@ -14,7 +14,7 @@ class WhatsAppAccount(models.Model):
     n8n_api_token = fields.Char(
         string="n8n API Token",
         default=lambda self: secrets.token_hex(16),
-        groups="mba_whatsapp_meta.group_whatsapp_admin",
+        groups="mba_whatsapp.group_whatsapp_admin",
         help="Token secreto (header X-N8N-Token) para autenticar comunicación con n8n.",
     )
 
